@@ -192,3 +192,56 @@ export async function deleteSavedPlan(id: string, email: string): Promise<void> 
 
   if (error) throw new Error('Failed to delete plan: ' + error.message)
 }
+// ---------------------------------------------------------------------------
+// Share links (public, read-only copies of a plan). See api/share.js.
+// ---------------------------------------------------------------------------
+
+export type ShareLink = {
+  id: string
+  title: string
+  city: string
+  occasion: string
+  createdAt: string
+  expiresAt: string
+  expired: boolean
+}
+
+/** The address people open. utm_source=share lets sign-ups from shared plans be counted. */
+export function shareUrl(id: string): string {
+  return `${window.location.origin}/s/${id}?utm_source=share`
+}
+
+async function shareError(res: Response, fallback: string): Promise<Error> {
+  const body = await res.json().catch(() => ({}))
+  return new Error(body?.error || fallback)
+}
+
+export async function createShareLink(
+  plan: DatePlan,
+  city: string,
+  occasion: string
+): Promise<{ id: string; expiresAt: string }> {
+  const res = await authedFetch('/api/share', {
+    method: 'POST',
+    body: JSON.stringify({ plan, city, occasion }),
+  })
+  if (!res.ok) throw await shareError(res, 'Could not create a share link. Please try again.')
+  return res.json()
+}
+
+export async function listShareLinks(): Promise<ShareLink[]> {
+  const res = await authedFetch('/api/share?mine=1')
+  if (!res.ok) throw await shareError(res, 'Could not load your share links.')
+  const body = await res.json()
+  return body.links as ShareLink[]
+}
+
+export async function renewShareLink(id: string): Promise<void> {
+  const res = await authedFetch(`/api/share?id=${encodeURIComponent(id)}`, { method: 'PATCH' })
+  if (!res.ok) throw await shareError(res, 'Could not renew that link.')
+}
+
+export async function revokeShareLink(id: string): Promise<void> {
+  const res = await authedFetch(`/api/share?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
+  if (!res.ok) throw await shareError(res, 'Could not switch that link off.')
+}

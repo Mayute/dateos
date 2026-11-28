@@ -7,6 +7,7 @@ import PrivacyPage from './pages/PrivacyPage';
 import TermsPage from './pages/TermsPage';
 import DisclaimerPage from './pages/DisclaimerPage';
 import SuccessPage from './pages/SuccessPage';
+import SharedPage from './pages/SharedPage';
 
 function App() {
   return (
@@ -19,6 +20,7 @@ function App() {
       <Route path="/terms" element={<TermsPage />} />
       <Route path="/disclaimer" element={<DisclaimerPage />} />
       <Route path="/success" element={<SuccessPage />} />
+      <Route path="/s/:id" element={<SharedPage />} />
     </Routes>
   );
 }

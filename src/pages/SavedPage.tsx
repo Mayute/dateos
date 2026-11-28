@@ -1,11 +1,14 @@
-import { useRef, useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Trash2, ChevronDown, ChevronUp, Heart, MapPin, Clock, BookHeart, Share2, Check, Star, Shirt } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Trash2, ChevronDown, ChevronUp, Heart, MapPin, Clock, BookHeart, Share2, Star, Shirt } from 'lucide-react';
 import { SavedPlan, DatePlan } from '../types';
 import { getSavedPlans, deleteSavedPlan } from '../lib/userStore';
 import { useSession } from '../hooks/useSession';
+import { totalLabel } from '../lib/costs';
 import Footer from '../components/Footer';
 import SignOutButton from '../components/SignOutButton';
+import ShareDialog from '../components/ShareDialog';
+import ShareLinks from '../components/ShareLinks';
 
 export default function SavedPage() {
   const navigate = useNavigate();
@@ -13,6 +16,8 @@ export default function SavedPage() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [sharing, setSharing] = useState<SavedPlan | null>(null);
+  const [shareKey, setShareKey] = useState(0);
   const { email, ready } = useSession();
 
   useEffect(() => {
@@ -85,6 +90,8 @@ export default function SavedPage() {
           </p>
         </div>
 
+        {email && <ShareLinks refreshKey={shareKey} />}
+
         {!email ? (
           <SignedOutState onPlan={() => navigate('/plan')} />
         ) : loading ? (
@@ -112,6 +119,7 @@ export default function SavedPage() {
                   expanded={expandedId === plan.id}
                   onToggle={() => toggleExpand(plan.id)}
                   onDelete={() => deletePlan(plan.id)}
+                  onShare={() => setSharing(plan)}
                 />
               ))}
             </div>
@@ -119,28 +127,30 @@ export default function SavedPage() {
         )}
       </div>
 
+      {sharing && (
+        <ShareDialog
+          plan={sharing.plan}
+          city={sharing.city}
+          occasion={sharing.occasion}
+          onClose={() => { setSharing(null); setShareKey(k => k + 1); }}
+        />
+      )}
+
       <Footer />
     </div>
   );
 }
 
-function SavedCard({ plan, expanded, onToggle, onDelete }: {
+function SavedCard({ plan, expanded, onToggle, onDelete, onShare }: {
   plan: SavedPlan;
   expanded: boolean;
   onToggle: () => void;
   onDelete: () => void;
+  onShare: () => void;
 }) {
-  const [copied, setCopied] = useState(false);
-  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   const handleShare = (e: React.MouseEvent) => {
     e.stopPropagation();
-    const url = 'https://dateos.io';
-    navigator.clipboard.writeText(url).then(() => {
-      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
-      setCopied(true);
-      copiedTimerRef.current = setTimeout(() => setCopied(false), 2000);
-    });
+    onShare();
   };
 
   return (
@@ -168,11 +178,12 @@ function SavedCard({ plan, expanded, onToggle, onDelete }: {
           <button
             onClick={handleShare}
             className="w-8 h-8 flex items-center justify-center rounded-full transition-all duration-200"
-            style={{ color: copied ? '#c9a84c' : 'rgba(240,237,232,0.3)', background: 'transparent' }}
-            onMouseEnter={e => { if (!copied) { e.currentTarget.style.color = '#f0ede8'; e.currentTarget.style.background = 'rgba(240,237,232,0.06)'; }}}
-            onMouseLeave={e => { if (!copied) { e.currentTarget.style.color = 'rgba(240,237,232,0.3)'; e.currentTarget.style.background = 'transparent'; }}}
+            style={{ color: 'rgba(240,237,232,0.3)', background: 'transparent' }}
+            onMouseEnter={e => { e.currentTarget.style.color = '#f0ede8'; e.currentTarget.style.background = 'rgba(240,237,232,0.06)'; }}
+            onMouseLeave={e => { e.currentTarget.style.color = 'rgba(240,237,232,0.3)'; e.currentTarget.style.background = 'transparent'; }}
+            aria-label="Share"
           >
-            {copied ? <Check size={14} /> : <Share2 size={14} />}
+            <Share2 size={14} />
           </button>
           <button
             onClick={onDelete}
@@ -347,7 +358,7 @@ function ExpandedPlan({ plan }: { plan: DatePlan }) {
       <div className="flex items-center justify-between px-4 py-3 rounded-xl"
         style={{ background: 'rgba(201,168,76,0.08)', border: '1px solid rgba(201,168,76,0.15)' }}>
         <span className="text-sm" style={{ color: 'rgba(240,237,232,0.5)' }}>Estimated total per person</span>
-        <span className="font-serif text-xl font-medium gold-highlight">{plan.totalCostEstimate}</span>
+        <span className="font-serif text-xl font-medium gold-highlight">{totalLabel(plan)}</span>
       </div>
     </div>
   );

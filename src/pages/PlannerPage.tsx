@@ -15,14 +15,11 @@ import {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function normalizePlan(raw: any): DatePlan {
-  return {
-    title: raw.plan_title ?? raw.title ?? '',
-    vibeSummary: raw.vibe_summary ?? raw.vibeSummary ?? '',
-    neighborhood: {
-      name: raw.neighborhood?.name ?? '',
-      whyThisNeighborhood: raw.neighborhood?.why ?? raw.neighborhood?.whyThisNeighborhood ?? '',
-    },
-    timeline: (raw.timeline ?? []).map((s: any) => ({
+  const timeline = (raw.timeline ?? []).map((s: any) => {
+    const low = Number(s.price_low ?? s.priceLow);
+    const high = Number(s.price_high ?? s.priceHigh);
+    const hasNumbers = Number.isFinite(low) && Number.isFinite(high) && low >= 0 && high >= low;
+    return {
       time: s.time ?? '',
       venueName: s.venue_name ?? s.venueName ?? '',
       venueType: s.venue_type ?? s.venueType ?? '',
@@ -31,7 +28,19 @@ function normalizePlan(raw: any): DatePlan {
       mustOrder: s.must_order ?? s.mustOrder ?? '',
       pricePerPerson: s.price_per_person ?? s.pricePerPerson ?? '',
       bookingTip: s.booking_tip ?? s.bookingTip ?? '',
-    })),
+      ...(hasNumbers ? { priceLow: Math.round(low), priceHigh: Math.round(high) } : {}),
+    };
+  });
+  // Version 2 only when every stop has numbers; otherwise the plan behaves exactly like an old one.
+  const allNumeric = timeline.length > 0 && timeline.every((t: { priceLow?: number }) => typeof t.priceLow === 'number');
+  return {
+    title: raw.plan_title ?? raw.title ?? '',
+    vibeSummary: raw.vibe_summary ?? raw.vibeSummary ?? '',
+    neighborhood: {
+      name: raw.neighborhood?.name ?? '',
+      whyThisNeighborhood: raw.neighborhood?.why ?? raw.neighborhood?.whyThisNeighborhood ?? '',
+    },
+    timeline,
     backupOption: {
       venueName: raw.backup_restaurant?.venue_name ?? raw.backupOption?.venueName ?? '',
       venueType: raw.backup_restaurant?.type ?? raw.backupOption?.venueType ?? '',
@@ -41,6 +50,7 @@ function normalizePlan(raw: any): DatePlan {
     dateTips: raw.date_tips ?? raw.dateTips ?? [],
     totalCostEstimate: raw.total_estimate ?? raw.totalCostEstimate ?? '',
     dressCode: raw.dress_code ?? raw.dressCode ?? '',
+    ...(allNumeric ? { schemaVersion: 2 } : {}),
   };
 }
 

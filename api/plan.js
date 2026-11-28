@@ -2,6 +2,7 @@ import { admin, getAuthedUser } from './_lib/auth.js';
 import { evaluateUsage, stripPremiumFields } from './_lib/limits.js';
 import { siblingUsage, withGroupUsage } from './_lib/aliases.js';
 import { logPlanEvent } from './_lib/events.js';
+import { cleanStopPrices } from './_lib/costs.js';
 
 const MAX_PROMPT_CHARS = 3000;
 
@@ -11,7 +12,7 @@ RULES:
 - Always recommend SPECIFIC real venues by name, not categories
 - Always include a specific neighborhood and why it fits the vibe
 - Always include a realistic time structure (what time to arrive where)
-- Always include a price estimate per person
+- Always include a price estimate per person, as text in price_per_person AND as whole US dollars in price_low and price_high (numbers, per person, food and drinks at that stop; 0 if free)
 - Always include one backup option for the main restaurant
 - Never recommend chains (no Olive Garden, Applebee's, Cheesecake Factory etc.)
 - Keep the tone warm, confident, and exciting — like a knowledgeable friend planning your night
@@ -20,7 +21,7 @@ RULES:
 - Return ONLY valid JSON. No markdown. No backticks. No extra text before or after.
 - Always start the dress_code field with the most formal venue name first. Format: '[Venue Name] sets the dress standard for the evening — Him: [what he wears]. Her: [what she wears].'
 RESPONSE FORMAT:
-{"plan_title":"","vibe_summary":"","neighborhood":{"name":"","why":""},"timeline":[{"time":"","type":"","venue_name":"","venue_type":"","address":"","why_here":"","must_order":"","price_per_person":"","booking_tip":""}],"backup_restaurant":{"venue_name":"","type":"","why":"","address":""},"date_tips":["","",""],"total_estimate":"","dress_code":"","perfect_for":""}`;
+{"plan_title":"","vibe_summary":"","neighborhood":{"name":"","why":""},"timeline":[{"time":"","type":"","venue_name":"","venue_type":"","address":"","why_here":"","must_order":"","price_per_person":"","price_low":0,"price_high":0,"booking_tip":""}],"backup_restaurant":{"venue_name":"","type":"","why":"","address":""},"date_tips":["","",""],"total_estimate":"","dress_code":"","perfect_for":""}`;
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -128,6 +129,9 @@ export default async function handler(req, res) {
       await refund(reserved);
       return res.status(502).json({ error: 'AI returned an unexpected format. Please try again.' });
     }
+
+    // Numeric prices must be sane numbers or are dropped (the text price still shows).
+    cleanStopPrices(plan);
 
     // Free users on an itinerary-only plan never receive What to Wear or Date Tips.
     const finalPlan = reserved.access === 'limited' ? stripPremiumFields(plan) : plan;

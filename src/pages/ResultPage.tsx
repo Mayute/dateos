@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, ArrowRight, Heart, MapPin, Clock, ChevronDown, ChevronUp,
-  Share2, BookmarkPlus, Check, Star, Shirt, Link, Lock
+  Share2, BookmarkPlus, Check, Star, Shirt, Lock
 } from 'lucide-react';
 import { DatePlan, PlanFormData } from '../types';
 import { authedFetch, getSessionEmail, saveDatePlan, TRIAL_PLANS } from '../lib/userStore';
+import { totalLabel, forTwoLabel } from '../lib/costs';
 import PaywallModal from '../components/PaywallModal';
+import ShareDialog from '../components/ShareDialog';
 import Footer from '../components/Footer';
 
 interface ResultData {
@@ -104,8 +106,6 @@ function DressCodeText({ text, fallbackVenueName }: { text: string; fallbackVenu
   return <>{text}</>;
 }
 
-const isDesktop = () => typeof navigator !== 'undefined' && navigator.maxTouchPoints === 0;
-
 export default function ResultPage() {
   const navigate = useNavigate();
   const [data, setData] = useState<ResultData | null>(null);
@@ -114,9 +114,8 @@ export default function ResultPage() {
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
-  const [copied, setCopied] = useState(false);
+  const [showShare, setShowShare] = useState(false);
   const [showPaywall, setShowPaywall] = useState(false);
-  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const raw = sessionStorage.getItem('dateos_result');
@@ -177,36 +176,11 @@ export default function ResultPage() {
     }
   };
 
-  const copyLink = () => {
-    const url = `${window.location.href}?utm_source=share&utm_medium=copy&utm_campaign=date_plan`;
-    navigator.clipboard.writeText(url).then(() => {
-      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
-      setCopied(true);
-      copiedTimerRef.current = setTimeout(() => setCopied(false), 2000);
-    });
-  };
-
-  const handleShare = async () => {
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: 'DateOS — Date Night Planner',
-          text: 'Check out this date night plan I found on DateOS 🌹',
-          url: `${window.location.href}?utm_source=share&utm_medium=native&utm_campaign=date_plan`,
-        });
-      } catch {
-        // user cancelled or share failed
-      }
-    } else {
-      copyLink();
-    }
-  };
-
-  const showShareButton = !!navigator.share;
-  const showCopyButton = !navigator.share || isDesktop();
-
   return (
     <div className="min-h-screen flex flex-col" style={{ background: '#0c0c10' }}>
+      {showShare && (
+        <ShareDialog plan={plan} city={formData.city} occasion={formData.occasion} onClose={() => setShowShare(false)} />
+      )}
       {showPaywall && (
         <PaywallModal
           onClose={() => setShowPaywall(false)}
@@ -229,33 +203,16 @@ export default function ResultPage() {
           </button>
           <span className="font-serif text-xl font-medium"><span style={{ color: '#f0ede8' }}>Date</span><span style={{ color: '#e8556a' }}>OS</span></span>
           <div className="flex items-center gap-2">
-            {showShareButton && (
-              <button
-                onClick={handleShare}
-                className="flex items-center gap-1.5 text-sm px-4 py-2 rounded-full transition-all duration-200"
-                style={{ color: 'rgba(240,237,232,0.5)', border: '1px solid rgba(240,237,232,0.1)' }}
-                onMouseEnter={e => (e.currentTarget.style.color = '#f0ede8')}
-                onMouseLeave={e => (e.currentTarget.style.color = 'rgba(240,237,232,0.5)')}
-              >
-                <Share2 size={14} />
-                Share
-              </button>
-            )}
-            {showCopyButton && (
-              <button
-                onClick={copyLink}
-                className="flex items-center gap-1.5 text-sm px-4 py-2 rounded-full transition-all duration-200"
-                style={{
-                  color: copied ? '#c9a84c' : 'rgba(240,237,232,0.5)',
-                  border: `1px solid ${copied ? 'rgba(201,168,76,0.3)' : 'rgba(240,237,232,0.1)'}`,
-                }}
-                onMouseEnter={e => { if (!copied) e.currentTarget.style.color = '#f0ede8'; }}
-                onMouseLeave={e => { if (!copied) e.currentTarget.style.color = 'rgba(240,237,232,0.5)'; }}
-              >
-                {copied ? <Check size={14} /> : <Link size={14} />}
-                {copied ? 'Copied!' : 'Copy Link'}
-              </button>
-            )}
+            <button
+              onClick={() => setShowShare(true)}
+              className="flex items-center gap-1.5 text-sm px-4 py-2 rounded-full transition-all duration-200"
+              style={{ color: 'rgba(240,237,232,0.5)', border: '1px solid rgba(240,237,232,0.1)' }}
+              onMouseEnter={e => (e.currentTarget.style.color = '#f0ede8')}
+              onMouseLeave={e => (e.currentTarget.style.color = 'rgba(240,237,232,0.5)')}
+            >
+              <Share2 size={14} />
+              Share
+            </button>
           </div>
         </div>
       </div>
@@ -396,8 +353,10 @@ export default function ResultPage() {
         <div className="px-6 py-5 rounded-2xl text-center"
           style={{ background: 'rgba(201,168,76,0.08)', border: '1px solid rgba(201,168,76,0.2)' }}>
           <p className="text-xs font-medium tracking-widest uppercase mb-1" style={{ color: 'rgba(201,168,76,0.6)' }}>Estimated Total</p>
-          <p className="font-serif text-3xl font-medium" style={{ color: '#c9a84c' }}>{plan.totalCostEstimate}</p>
-          <p className="text-xs mt-1" style={{ color: 'rgba(240,237,232,0.3)' }}>per person, including drinks & tip</p>
+          <p className="font-serif text-3xl font-medium" style={{ color: '#c9a84c' }}>{totalLabel(plan)}</p>
+          <p className="text-xs mt-1" style={{ color: 'rgba(240,237,232,0.3)' }}>
+            per person, including drinks & tip{forTwoLabel(plan) ? ` · ${forTwoLabel(plan)}` : ''}
+          </p>
         </div>
 
         {/* Action buttons */}

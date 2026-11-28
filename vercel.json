@@ -7,6 +7,9 @@
       "maxDuration": 60
     }
   },
+  "headers": [
+    { "source": "/s/(.*)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }] }
+  ],
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/$1" },
     { "source": "/(.*)", "destination": "/index.html" }
