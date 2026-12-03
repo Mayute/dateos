@@ -161,6 +161,15 @@ export async function getSavedPlans(email: string): Promise<SavedPlan[]> {
   return (data || []).map(rowToSavedPlan)
 }
 
+export const SAVE_LIMIT_MESSAGE = "You've reached the 5 saved plans on the free plan. Upgrade to Premium to save more plans."
+
+export class SaveLimitError extends Error {
+  constructor() {
+    super(SAVE_LIMIT_MESSAGE)
+    this.name = 'SaveLimitError'
+  }
+}
+
 export async function saveDatePlan(
   email: string,
   plan: DatePlan,
@@ -179,7 +188,11 @@ export async function saveDatePlan(
     .select()
     .single()
 
-  if (error) throw new Error('Failed to save plan: ' + error.message)
+  if (error) {
+    // 42501 = row-level security rejection: free accounts are capped at 5 saved plans.
+    if ((error as { code?: string }).code === '42501') throw new SaveLimitError()
+    throw new Error('Failed to save plan: ' + error.message)
+  }
   return rowToSavedPlan(data)
 }
 

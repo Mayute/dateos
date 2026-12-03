@@ -5,7 +5,7 @@ import {
   Share2, BookmarkPlus, Check, Star, Shirt, Lock
 } from 'lucide-react';
 import { DatePlan, PlanFormData } from '../types';
-import { authedFetch, getSessionEmail, saveDatePlan, TRIAL_PLANS } from '../lib/userStore';
+import { authedFetch, getSessionEmail, saveDatePlan, SaveLimitError, TRIAL_PLANS } from '../lib/userStore';
 import { totalLabel, forTwoLabel } from '../lib/costs';
 import PaywallModal from '../components/PaywallModal';
 import ShareDialog from '../components/ShareDialog';
@@ -114,6 +114,7 @@ export default function ResultPage() {
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [saveLimitHit, setSaveLimitHit] = useState(false);
   const [showShare, setShowShare] = useState(false);
   const [showPaywall, setShowPaywall] = useState(false);
 
@@ -166,10 +167,12 @@ export default function ResultPage() {
     }
     setSaving(true);
     setSaveError('');
+    setSaveLimitHit(false);
     try {
       await saveDatePlan(email, plan, formData);
       setSaved(true);
     } catch (e: any) {
+      if (e instanceof SaveLimitError) setSaveLimitHit(true);
       setSaveError(e?.message || 'Could not save this plan. Try again.');
     } finally {
       setSaving(false);
@@ -379,6 +382,15 @@ export default function ResultPage() {
                 <p className="text-xs" style={{ color: '#e8556a', fontFamily: 'Outfit, sans-serif' }}>
                   {saveError}
                 </p>
+              )}
+              {saveLimitHit && (
+                <button
+                  onClick={() => setShowPaywall(true)}
+                  className="btn-rose flex items-center justify-center gap-2 py-3 w-full text-sm"
+                  style={{ fontFamily: 'Outfit, sans-serif' }}
+                >
+                  Upgrade to Premium
+                </button>
               )}
             </div>
           )}
