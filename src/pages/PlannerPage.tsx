@@ -82,7 +82,7 @@ const EXPERIENCE_TYPES = [
   {
     value: 'Dining & Drinks',
     label: 'Dining & Drinks',
-    guidance: 'Focus on restaurants, bars, and culinary experiences — a classic dinner-and-drinks flow.',
+    guidance: 'Focus on restaurants, bars, and culinary experiences — a classic dinner-and-drinks flow. Include rooftop bars or restaurants with views where the city genuinely has them; never invent a rooftop.',
   },
   {
     value: 'Arts & Culture',
