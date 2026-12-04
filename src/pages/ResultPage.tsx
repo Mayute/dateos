@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, ArrowRight, Heart, MapPin, Clock, ChevronDown, ChevronUp,
-  Share2, BookmarkPlus, Check, Star, Shirt, Lock
+  Share2, BookmarkPlus, Check, Star, Shirt, Lock, Undo2
 } from 'lucide-react';
 import { DatePlan, PlanFormData } from '../types';
 import { authedFetch, getSessionEmail, saveDatePlan, SaveLimitError, TRIAL_PLANS } from '../lib/userStore';
 import { totalLabel, forTwoLabel } from '../lib/costs';
 import PaywallModal from '../components/PaywallModal';
 import ShareDialog from '../components/ShareDialog';
+import StopControls from '../components/StopControls';
+import { isExperience, removeStop, moveStop, applyReplacement, endMinutes, type Replacement } from '../lib/experience';
 import Footer from '../components/Footer';
 
 interface ResultData {
@@ -117,6 +119,14 @@ export default function ResultPage() {
   const [saveLimitHit, setSaveLimitHit] = useState(false);
   const [showShare, setShowShare] = useState(false);
   const [showPaywall, setShowPaywall] = useState(false);
+  // Full Experience editing
+  const [history, setHistory] = useState<DatePlan[]>([]);
+  const [swapsLeft, setSwapsLeft] = useState<number | null>(null);
+  const [swapBusyIndex, setSwapBusyIndex] = useState<number | null>(null);
+  const [swapError, setSwapError] = useState<{ index: number; message: string } | null>(null);
+  const [pending, setPending] = useState<{ index: number; stop: Replacement['stop'] } | null>(null);
+  const [rejected, setRejected] = useState<string[]>([]);
+  const [editNote, setEditNote] = useState('');
 
   useEffect(() => {
     const raw = sessionStorage.getItem('dateos_result');
@@ -158,6 +168,87 @@ export default function ResultPage() {
   const { plan, formData } = data;
   const isLimited = data.access === 'limited';
   const canSave = !isLimited;
+  const exp = isExperience(plan);
+  const editingLocked = swapBusyIndex !== null || pending !== null;
+
+  // Every edit goes through here: keep the last 3 versions for Undo, keep the page's copy in sync,
+  // and un-mark "Saved" because the saved copy no longer matches what is on screen.
+  const commitPlan = (next: DatePlan, note: string, pushHistory = true) => {
+    if (pushHistory) setHistory(h => [...h, plan].slice(-3));
+    const updated = { ...data, plan: next };
+    setData(updated);
+    try { sessionStorage.setItem('dateos_result', JSON.stringify(updated)); } catch { /* storage full or blocked */ }
+    setSaved(false);
+    setSaveError('');
+    setSaveLimitHit(false);
+    setEditNote(note);
+  };
+
+  const ROUGH_TRAVEL = 'Travel times next to a stop you moved or removed are rough estimates (15 min) until maps arrive.';
+  const handleMove = (i: number, dir: -1 | 1) => commitPlan(moveStop(plan, i, dir), ROUGH_TRAVEL);
+  const handleRemove = (i: number) => commitPlan(removeStop(plan, i), i > 0 && i < plan.timeline.length - 1 ? ROUGH_TRAVEL : 'Stop removed.');
+  const handleUndo = () => {
+    const prev = history[history.length - 1];
+    if (!prev) return;
+    setHistory(h => h.slice(0, -1));
+    commitPlan(prev, 'Last change undone.', false);
+  };
+
+  const handleFind = async (i: number, reason: string) => {
+    const stop = plan.timeline[i];
+    if (!plan.planId || !stop?.id) return;
+    setSwapBusyIndex(i);
+    setSwapError(null);
+    setPending(null);
+    try {
+      const res = await authedFetch('/api/swap-stop', {
+        method: 'POST',
+        body: JSON.stringify({
+          planId: plan.planId,
+          stopId: stop.id,
+          reason,
+          context: {
+            city: formData.city,
+            occasion: formData.occasion,
+            vibe: formData.vibes.join(', '),
+            budget: formData.budget,
+            rejected,
+            stops: plan.timeline.map(t => ({
+              id: t.id, category: t.category, venueName: t.venueName, venueType: t.venueType,
+              address: t.address, time: t.time, durationMin: t.durationMin, priceLow: t.priceLow, priceHigh: t.priceHigh,
+            })),
+          },
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (body.code === 'SWAP_LIMIT') setSwapsLeft(0);
+        setSwapError({ index: i, message: body.error || 'Could not find an alternative. Please try again.' });
+        return;
+      }
+      if (typeof body.swapsLeft === 'number') setSwapsLeft(body.swapsLeft);
+      setPending({ index: i, stop: body.stop });
+    } catch {
+      setSwapError({ index: i, message: 'Could not reach the server. Please try again.' });
+    } finally {
+      setSwapBusyIndex(null);
+    }
+  };
+
+  const handleAccept = () => {
+    if (!pending) return;
+    const next = applyReplacement(plan, pending.index, pending.stop);
+    const shift = endMinutes(next.timeline) - endMinutes(plan.timeline);
+    commitPlan(next, shift === 0
+      ? 'Stop replaced.'
+      : `Stop replaced. Later stops moved ${shift > 0 ? 'later' : 'earlier'} by ${Math.abs(shift)} min.`);
+    setPending(null);
+  };
+
+  const handleDismiss = () => {
+    if (pending) setRejected(r => [...r, pending.stop.venue_name].slice(-12));
+    setPending(null);
+  };
 
   const handleSave = async () => {
     const email = await getSessionEmail();
@@ -262,16 +353,54 @@ export default function ResultPage() {
         <div>
           <div className="flex items-center gap-3 mb-4 px-1">
             <Clock size={14} style={{ color: '#e8556a' }} />
-            <span className="text-xs font-medium tracking-widest uppercase" style={{ color: 'rgba(240,237,232,0.4)' }}>Your Evening</span>
+            <span className="text-xs font-medium tracking-widest uppercase" style={{ color: 'rgba(240,237,232,0.4)' }}>{exp ? 'Your Experience' : 'Your Evening'}</span>
           </div>
+          {exp && (editNote || history.length > 0) && (
+            <div className="mb-3 px-4 py-3 rounded-xl flex items-center gap-3 text-xs"
+              style={{ background: 'rgba(240,237,232,0.04)', border: '1px solid rgba(240,237,232,0.08)', color: 'rgba(240,237,232,0.6)', fontFamily: 'Outfit, sans-serif' }}>
+              <span className="flex-1">{editNote || 'You have edited this plan.'}</span>
+              {history.length > 0 && (
+                <button type="button" onClick={handleUndo} disabled={editingLocked}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-full"
+                  style={{ color: '#f0ede8', border: '1px solid rgba(240,237,232,0.2)', opacity: editingLocked ? 0.5 : 1 }}>
+                  <Undo2 size={12} /> Undo
+                </button>
+              )}
+            </div>
+          )}
           <div className="space-y-3">
             {plan.timeline.map((stop, i) => (
-              <TimelineCard key={i} stop={stop} index={i} />
+              <TimelineCard
+                key={stop.id ?? i}
+                stop={stop}
+                index={i}
+                experience={exp}
+                controls={exp ? (
+                  <StopControls
+                    stop={stop}
+                    index={i}
+                    count={plan.timeline.length}
+                    canReplace={!!plan.planId && !!stop.id}
+                    canRemove={plan.timeline.length > 2}
+                    locked={editingLocked && !(pending && pending.index === i)}
+                    searching={swapBusyIndex === i}
+                    swapsLeft={swapsLeft}
+                    error={swapError && swapError.index === i ? swapError.message : ''}
+                    alternative={pending && pending.index === i ? pending.stop : null}
+                    onMove={dir => handleMove(i, dir)}
+                    onRemove={() => handleRemove(i)}
+                    onFind={reason => handleFind(i, reason)}
+                    onAccept={handleAccept}
+                    onDismiss={handleDismiss}
+                  />
+                ) : undefined}
+              />
             ))}
           </div>
         </div>
 
-        {/* Backup option */}
+        {/* Backup option (Full Experience plans have none) */}
+        {plan.backupOption.venueName && (
         <SectionCard>
           <button
             className="w-full flex items-center justify-between"
@@ -298,6 +427,7 @@ export default function ResultPage() {
             </div>
           )}
         </SectionCard>
+        )}
 
         {/* Date tips */}
         {isLimited ? (
@@ -358,7 +488,7 @@ export default function ResultPage() {
           <p className="text-xs font-medium tracking-widest uppercase mb-1" style={{ color: 'rgba(201,168,76,0.6)' }}>Estimated Total</p>
           <p className="font-serif text-3xl font-medium" style={{ color: '#c9a84c' }}>{totalLabel(plan)}</p>
           <p className="text-xs mt-1" style={{ color: 'rgba(240,237,232,0.3)' }}>
-            per person, including drinks & tip{forTwoLabel(plan) ? ` · ${forTwoLabel(plan)}` : ''}
+            {exp ? 'per person, estimated — confirm prices with each venue' : 'per person, including drinks & tip'}{forTwoLabel(plan) ? ` · ${forTwoLabel(plan)}` : ''}
           </p>
         </div>
 
@@ -425,7 +555,7 @@ function SectionCard({ children }: { children: React.ReactNode }) {
   );
 }
 
-function TimelineCard({ stop, index }: { stop: import('../types').TimelineStop; index: number }) {
+function TimelineCard({ stop, index, experience, controls }: { stop: import('../types').TimelineStop; index: number; experience?: boolean; controls?: React.ReactNode }) {
   const [open, setOpen] = useState(true);
 
   return (
@@ -445,6 +575,12 @@ function TimelineCard({ stop, index }: { stop: import('../types').TimelineStop; 
             <h3 className="font-serif text-lg font-medium" style={{ color: '#f0ede8' }}>{stop.venueName}</h3>
           </div>
           <p className="text-xs mt-0.5 truncate" style={{ color: 'rgba(240,237,232,0.4)' }}>{stop.venueType}</p>
+          {experience && typeof stop.durationMin === 'number' && (
+            <p className="text-xs mt-1" style={{ color: 'rgba(240,237,232,0.45)', fontFamily: 'Outfit, sans-serif' }}>
+              About {stop.durationMin} min here
+              {index > 0 && typeof stop.travelMin === 'number' ? ` · ${stop.travelMin} min from the previous stop (estimate)` : ''}
+            </p>
+          )}
         </div>
         {open ? <ChevronUp size={16} style={{ color: 'rgba(240,237,232,0.3)', flexShrink: 0 }} /> : <ChevronDown size={16} style={{ color: 'rgba(240,237,232,0.3)', flexShrink: 0 }} />}
       </button>
@@ -477,6 +613,7 @@ function TimelineCard({ stop, index }: { stop: import('../types').TimelineStop; 
           </div>
         </div>
       )}
+      {controls}
     </div>
   );
 }

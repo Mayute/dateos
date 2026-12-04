@@ -29,6 +29,11 @@ function normalizePlan(raw: any): DatePlan {
       pricePerPerson: s.price_per_person ?? s.pricePerPerson ?? '',
       bookingTip: s.booking_tip ?? s.bookingTip ?? '',
       ...(hasNumbers ? { priceLow: Math.round(low), priceHigh: Math.round(high) } : {}),
+      // Full Experience only; absent on Date Night plans.
+      ...((s.stop_id ?? s.id) ? { id: String(s.stop_id ?? s.id) } : {}),
+      ...(s.category ? { category: String(s.category) } : {}),
+      ...(typeof (s.duration_min ?? s.durationMin) === 'number' ? { durationMin: s.duration_min ?? s.durationMin } : {}),
+      ...(typeof (s.travel_min ?? s.travelMin) === 'number' ? { travelMin: s.travel_min ?? s.travelMin } : {}),
     };
   });
   // Version 2 only when every stop has numbers; otherwise the plan behaves exactly like an old one.
@@ -51,6 +56,8 @@ function normalizePlan(raw: any): DatePlan {
     totalCostEstimate: raw.total_estimate ?? raw.totalCostEstimate ?? '',
     dressCode: raw.dress_code ?? raw.dressCode ?? '',
     ...(allNumeric ? { schemaVersion: 2 } : {}),
+    ...(raw.mode === 'full_experience' ? { mode: 'full_experience' as const } : {}),
+    ...(raw.plan_id || raw.planId ? { planId: String(raw.plan_id ?? raw.planId) } : {}),
   };
 }
 
@@ -130,7 +137,10 @@ export default function PlannerPage() {
     dietary: '',
     avoid: '',
     whoIsThisFor: '',
+    mode: 'date_night',
+    stopCount: 4,
   });
+  const isExperienceMode = form.mode === 'full_experience';
 
   // Ask the server who we are. No valid session (or an old localStorage-only login) -> show the gate.
   useEffect(() => {
@@ -167,6 +177,17 @@ export default function PlannerPage() {
 
   const buildUserPrompt = (f: PlanFormData) => {
     const experienceType = EXPERIENCE_TYPES.find(e => e.value === f.experienceType) ?? EXPERIENCE_TYPES[0];
+    if (f.mode === 'full_experience') {
+      return `Plan a multi-stop outing with these details:
+- City: ${f.city}
+- Occasion: ${f.occasion}
+- Experience type: ${experienceType.value} — ${experienceType.guidance}
+- Number of stops: ${f.stopCount ?? 4}
+- Vibe: ${f.vibes.join(', ')}
+- Budget per person: ${f.budget}
+- When: ${f.dayTime}
+- Planning for: ${f.whoIsThisFor}${f.dietary ? `\n- Dietary needs: ${f.dietary}` : ''}${f.avoid ? `\n- Avoid: ${f.avoid}` : ''}`;
+    }
     return `Plan a date night with these details:
 - City: ${f.city}
 - Occasion: ${f.occasion}
@@ -208,7 +229,7 @@ export default function PlannerPage() {
       const userPrompt = buildUserPrompt(form);
       const res = await authedFetch('/api/plan', {
         method: 'POST',
-        body: JSON.stringify({ userPrompt }),
+        body: JSON.stringify({ userPrompt, mode: form.mode === 'full_experience' ? 'full_experience' : 'date_night' }),
       });
 
       if (!res.ok) {
@@ -275,11 +296,38 @@ export default function PlannerPage() {
         <div className="max-w-2xl mx-auto px-6 py-12">
           <div className="mb-10">
             <h1 className="font-serif text-4xl md:text-5xl font-medium mb-3" style={{ color: '#f0ede8' }}>
-              Plan your date
+              {isExperienceMode ? 'Plan your experience' : 'Plan your date'}
             </h1>
             <p className="text-sm" style={{ color: 'rgba(240,237,232,0.45)', fontFamily: 'Outfit, sans-serif' }}>
-              Fill in the details and our AI will craft your perfect evening.
+              {isExperienceMode
+                ? 'A full outing with several stops — dinner, culture, music, the outdoors.'
+                : 'Fill in the details and our AI will craft your perfect evening.'}
             </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 mb-8 p-1 rounded-2xl" role="group" aria-label="Plan type"
+            style={{ background: 'rgba(240,237,232,0.04)', border: '1px solid rgba(240,237,232,0.08)' }}>
+            {([
+              { value: 'date_night', label: 'Date Night', sub: 'Dinner-led evening' },
+              { value: 'full_experience', label: 'Full Experience', sub: '3–6 stops' },
+            ] as const).map(m => (
+              <button
+                key={m.value}
+                type="button"
+                aria-pressed={form.mode === m.value}
+                onClick={() => setForm(p => ({ ...p, mode: m.value }))}
+                className="rounded-xl py-3 px-3 text-center transition-all duration-200"
+                style={{
+                  fontFamily: 'Outfit, sans-serif',
+                  background: form.mode === m.value ? 'rgba(232,85,106,0.15)' : 'transparent',
+                  border: form.mode === m.value ? '1px solid rgba(232,85,106,0.4)' : '1px solid transparent',
+                  color: form.mode === m.value ? '#f0ede8' : 'rgba(240,237,232,0.5)',
+                }}
+              >
+                <span className="block text-sm font-medium">{m.label}</span>
+                <span className="block text-xs mt-0.5" style={{ color: 'rgba(240,237,232,0.4)' }}>{m.sub}</span>
+              </button>
+            ))}
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-8">
@@ -324,6 +372,24 @@ export default function PlannerPage() {
                 ))}
               </div>
             </div>
+
+            {isExperienceMode && (
+              <div>
+                <label className="label-field">Number of stops</label>
+                <div className="flex gap-2 mt-1">
+                  {[3, 4, 5, 6].map(n => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setForm(p => ({ ...p, stopCount: n }))}
+                      className={`chip-vibe ${form.stopCount === n ? 'active' : ''}`}
+                    >
+                      {n} stops
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div>
               <label className="label-field">Vibe * <span style={{ color: 'rgba(240,237,232,0.35)', textTransform: 'none', letterSpacing: 'normal', fontSize: '0.7rem' }}>pick up to 2</span></label>
@@ -443,7 +509,7 @@ export default function PlannerPage() {
               className="btn-rose w-full flex items-center justify-center gap-3 text-base"
               style={{ fontFamily: 'Outfit, sans-serif' }}
             >
-              Plan My Date
+              {isExperienceMode ? 'Plan My Experience' : 'Plan My Date'}
               <ArrowRight size={18} />
             </button>
           </form>

@@ -8,6 +8,10 @@ export interface PlanFormData {
   dietary: string;
   avoid: string;
   whoIsThisFor: string;
+  /** 'full_experience' = multi-stop outing. Missing = Date Night. */
+  mode?: 'date_night' | 'full_experience';
+  /** Full Experience only: how many stops were asked for (3 to 6). */
+  stopCount?: number;
 }
 
 export interface TimelineStop {
@@ -22,6 +26,13 @@ export interface TimelineStop {
   /** Numeric price per person in USD. Present on newer plans only (schemaVersion 2). */
   priceLow?: number;
   priceHigh?: number;
+  /** Full Experience only. Stable id used to replace this stop. */
+  id?: string;
+  category?: string;
+  /** Minutes spent at the venue. */
+  durationMin?: number;
+  /** Minutes of travel from the previous stop (an estimate; 0 for the first stop). */
+  travelMin?: number;
 }
 
 export interface DatePlan {
@@ -43,6 +54,10 @@ export interface DatePlan {
   dressCode?: string;
   /** 1 or missing = text prices only. 2 = every stop also carries priceLow/priceHigh. */
   schemaVersion?: number;
+  /** 'full_experience' = multi-stop outing. Missing = Date Night. */
+  mode?: 'date_night' | 'full_experience';
+  /** Full Experience only. Issued by the server; needed to replace stops. */
+  planId?: string;
 }
 
 export interface SavedPlan {

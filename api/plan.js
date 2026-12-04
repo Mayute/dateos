@@ -3,6 +3,7 @@ import { evaluateUsage, stripPremiumFields } from './_lib/limits.js';
 import { siblingUsage, withGroupUsage } from './_lib/aliases.js';
 import { logPlanEvent } from './_lib/events.js';
 import { cleanStopPrices } from './_lib/costs.js';
+import { FULL_EXPERIENCE_PROMPT, finalizeExperiencePlan, requestedStops } from './_lib/experience.js';
 
 const MAX_PROMPT_CHARS = 3000;
 
@@ -38,6 +39,8 @@ export default async function handler(req, res) {
 
   try {
     const { userPrompt } = req.body ?? {};
+    // Only two modes exist; anything else is treated as the original Date Night mode.
+    const mode = req.body?.mode === 'full_experience' ? 'full_experience' : 'date_night';
 
     if (!userPrompt || typeof userPrompt !== 'string') {
       return res.status(400).json({ error: 'Missing userPrompt in request body' });
@@ -95,8 +98,8 @@ export default async function handler(req, res) {
 },
       body: JSON.stringify({
         model: 'claude-sonnet-5',
-        max_tokens: 4000,
-        system: SYSTEM_PROMPT,
+        max_tokens: mode === 'full_experience' ? 4500 : 4000,
+        system: mode === 'full_experience' ? FULL_EXPERIENCE_PROMPT : SYSTEM_PROMPT,
         messages: [{ role: 'user', content: userPrompt }],
       }),
     });
@@ -128,6 +131,26 @@ export default async function handler(req, res) {
       console.error('Failed to parse AI response as JSON:', rawContent);
       await refund(reserved);
       return res.status(502).json({ error: 'AI returned an unexpected format. Please try again.' });
+    }
+
+    // Full Experience: code checks the stops, computes every clock time, and registers the plan
+    // so "replace this stop" can be counted. Date Night plans skip this block entirely.
+    if (mode === 'full_experience') {
+      try {
+        plan = finalizeExperiencePlan(plan, requestedStops(userPrompt));
+      } catch {
+        console.error('Full Experience plan failed checks:', rawContent);
+        await refund(reserved);
+        return res.status(502).json({ error: 'AI returned an unexpected format. Please try again.' });
+      }
+      const { error: swapRowErr } = await admin
+        .from('plan_swaps')
+        .insert({ plan_id: plan.plan_id, owner_email: authed.email });
+      if (swapRowErr) {
+        // The plan is still good; without a registered row the replace buttons are simply hidden.
+        console.error('plan_swaps insert failed:', swapRowErr.message);
+        delete plan.plan_id;
+      }
     }
 
     // Numeric prices must be sane numbers or are dropped (the text price still shows).

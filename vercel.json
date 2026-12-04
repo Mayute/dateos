@@ -5,6 +5,9 @@
   "functions": {
     "api/plan.js": {
       "maxDuration": 60
+    },
+    "api/swap-stop.js": {
+      "maxDuration": 30
     }
   },
   "headers": [

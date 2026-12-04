@@ -30,6 +30,10 @@ function newId() {
 }
 
 const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+const mins = (v, max) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 && n <= max ? Math.round(n) : null;
+};
 const price = v => {
   const n = Number(v);
   return Number.isFinite(n) && n >= 0 && n <= MAX_PRICE ? Math.round(n) : null;
@@ -53,6 +57,13 @@ function cleanPlan(p) {
           pricePerPerson: str(s?.pricePerPerson, 80),
           bookingTip: str(s?.bookingTip, 400),
         };
+        // Full Experience extras (category, how long, travel from the previous stop).
+        const cat = str(s?.category, 30);
+        if (cat) stop.category = cat;
+        const dur = mins(s?.durationMin, 240);
+        const trv = mins(s?.travelMin, 60);
+        if (dur !== null) stop.durationMin = dur;
+        if (trv !== null) stop.travelMin = trv;
         if (low !== null && high !== null && high >= low) {
           stop.priceLow = low;
           stop.priceHigh = high;
@@ -79,6 +90,7 @@ function cleanPlan(p) {
     dateTips: Array.isArray(p.dateTips) ? p.dateTips.slice(0, 6).map(t => str(t, 400)).filter(Boolean) : [],
     totalCostEstimate: str(p.totalCostEstimate, 120),
     dressCode: str(p.dressCode, 800),
+    ...(p.mode === 'full_experience' ? { mode: 'full_experience' } : {}),
     ...(numeric ? { schemaVersion: 2 } : {}),
   };
 }

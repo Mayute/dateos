@@ -131,6 +131,11 @@ export default function SharedPage() {
             <p className="text-xs mb-3" style={{ color: 'rgba(240,237,232,0.4)', fontFamily: 'Outfit, sans-serif' }}>
               {[s.venueType, s.address].filter(Boolean).join(' · ')}
             </p>
+            {plan.mode === 'full_experience' && typeof s.durationMin === 'number' && (
+              <p className="text-xs mb-3" style={{ color: 'rgba(240,237,232,0.4)', fontFamily: 'Outfit, sans-serif' }}>
+                About {s.durationMin} min{i > 0 && typeof s.travelMin === 'number' ? ` · ${s.travelMin} min from the previous stop (estimate)` : ''}
+              </p>
+            )}
             {s.whyHere && <p className="text-sm mb-3" style={{ color: 'rgba(240,237,232,0.65)', fontFamily: 'Outfit, sans-serif' }}>{s.whyHere}</p>}
             {s.mustOrder && (
               <p className="text-sm mb-2" style={{ color: 'rgba(240,237,232,0.65)', fontFamily: 'Outfit, sans-serif' }}>

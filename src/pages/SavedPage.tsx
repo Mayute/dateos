@@ -251,6 +251,11 @@ function ExpandedPlan({ plan }: { plan: DatePlan }) {
                     <p className="font-medium text-sm" style={{ color: '#f0ede8' }}>{stop.venueName}</p>
                   </div>
                   <p className="text-xs mt-0.5" style={{ color: 'rgba(240,237,232,0.4)' }}>{stop.venueType}</p>
+                  {plan.mode === 'full_experience' && typeof stop.durationMin === 'number' && (
+                    <p className="text-xs mt-0.5" style={{ color: 'rgba(240,237,232,0.4)' }}>
+                      About {stop.durationMin} min{i > 0 && typeof stop.travelMin === 'number' ? ` · ${stop.travelMin} min travel (estimate)` : ''}
+                    </p>
+                  )}
                 </div>
               </div>
               <div className="px-4 pb-4 space-y-3" style={{ borderTop: '1px solid rgba(240,237,232,0.05)' }}>
