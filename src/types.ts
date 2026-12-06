@@ -5,6 +5,8 @@ export interface PlanFormData {
   vibes: string[];
   budget: string;
   dayTime: string;
+  /** Calendar date text built from the user's device clock when the plan was made. */
+  whenResolved?: string;
   dietary: string;
   avoid: string;
   whoIsThisFor: string;

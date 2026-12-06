@@ -5,6 +5,7 @@ import { PlanFormData, DatePlan } from '../types';
 import Logo from '../components/logo';
 import PaywallModal from '../components/PaywallModal';
 import EmailGate from '../components/EmailGate';
+import { resolveWhen } from '../lib/when';
 import {
   authedFetch,
   fetchMe,
@@ -186,6 +187,7 @@ export default function PlannerPage() {
 - Vibe: ${f.vibes.join(', ')}
 - Budget per person: ${f.budget}
 - When: ${f.dayTime}
+${resolveWhen(f.dayTime)}
 - Planning for: ${f.whoIsThisFor}${f.dietary ? `\n- Dietary needs: ${f.dietary}` : ''}${f.avoid ? `\n- Avoid: ${f.avoid}` : ''}`;
     }
     return `Plan a date night with these details:
@@ -195,6 +197,7 @@ export default function PlannerPage() {
 - Vibe: ${f.vibes.join(', ')}
 - Budget per person: ${f.budget}
 - When: ${f.dayTime}
+${resolveWhen(f.dayTime)}
 - Planning for: ${f.whoIsThisFor}${f.dietary ? `\n- Dietary needs: ${f.dietary}` : ''}${f.avoid ? `\n- Avoid: ${f.avoid}` : ''}`;
   };
 
@@ -255,7 +258,7 @@ export default function PlannerPage() {
       const after = data.user ? getUsage(data.user as UserRecord) : null;
       sessionStorage.setItem('dateos_result', JSON.stringify({
         plan,
-        formData: form,
+        formData: { ...form, whenResolved: resolveWhen(form.dayTime) },
         access: data.access === 'limited' ? 'limited' : 'full',
         quota: after ? { isPremium: after.isPremium, trialUsed: after.trialUsed, trialLeft: after.trialLeft } : null,
       }));

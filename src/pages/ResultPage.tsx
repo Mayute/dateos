@@ -12,6 +12,7 @@ import ShareDialog from '../components/ShareDialog';
 import StopControls from '../components/StopControls';
 import { isExperience, removeStop, moveStop, applyReplacement, endMinutes, type Replacement } from '../lib/experience';
 import Footer from '../components/Footer';
+import { resolveWhen } from '../lib/when';
 
 interface ResultData {
   plan: DatePlan;
@@ -212,6 +213,7 @@ export default function ResultPage() {
             occasion: formData.occasion,
             vibe: formData.vibes.join(', '),
             budget: formData.budget,
+            when: formData.whenResolved ?? resolveWhen(formData.dayTime),
             rejected,
             stops: plan.timeline.map(t => ({
               id: t.id, category: t.category, venueName: t.venueName, venueType: t.venueType,
@@ -488,7 +490,7 @@ export default function ResultPage() {
           <p className="text-xs font-medium tracking-widest uppercase mb-1" style={{ color: 'rgba(201,168,76,0.6)' }}>Estimated Total</p>
           <p className="font-serif text-3xl font-medium" style={{ color: '#c9a84c' }}>{totalLabel(plan)}</p>
           <p className="text-xs mt-1" style={{ color: 'rgba(240,237,232,0.3)' }}>
-            {exp ? 'per person, estimated — confirm prices with each venue' : 'per person, including drinks & tip'}{forTwoLabel(plan) ? ` · ${forTwoLabel(plan)}` : ''}
+            {exp ? 'per person, estimated — confirm prices and hours with each venue' : 'per person, including drinks & tip'}{forTwoLabel(plan) ? ` · ${forTwoLabel(plan)}` : ''}
           </p>
         </div>
 

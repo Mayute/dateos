@@ -18,6 +18,9 @@ RULES:
 - Never recommend chains (no Olive Garden, Applebee's, Cheesecake Factory etc.)
 - Keep the tone warm, confident, and exciting — like a knowledgeable friend planning your night
 - If you are not confident a specific venue exists and is currently operating, do not include it. Accuracy matters more than completeness.
+- The request includes a Date line (weekday and calendar date) and, for tonight, the current local time. Use them. Only include venues that are normally open on that weekday at the time you schedule them: many museums and galleries close Monday or Tuesday, many restaurants close Sunday or Monday, and many bars and clubs open only in the evening. If you are not sure a venue is open on that day and time, choose a different venue
+- Match the season and the city's climate for that date. Do not rely on rooftops, patios, gardens, boat tours or other outdoor venues unless they are open and comfortable at that time of year (enclosed, heated or year-round). Never mention sunset, golden hour or a sunset view unless you are sure it fits the date, the city and the scheduled time
+- Never schedule the first stop earlier than the current local time when one is given
 - Format your response using the exact JSON structure below
 - Return ONLY valid JSON. No markdown. No backticks. No extra text before or after.
 - Always start the dress_code field with the most formal venue name first. Format: '[Venue Name] sets the dress standard for the evening — Him: [what he wears]. Her: [what she wears].'

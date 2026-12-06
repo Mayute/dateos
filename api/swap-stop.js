@@ -30,6 +30,7 @@ function cleanContext(c) {
     occasion: str(c.occasion, 60),
     vibe: str(c.vibe, 100),
     budget: str(c.budget, 40),
+    when: str(c.when, 400),
     stops,
     rejected,
   };
@@ -89,6 +90,7 @@ export default async function handler(req, res) {
       occasion: ctx.occasion,
       vibe: ctx.vibe,
       budget_per_person: ctx.budget,
+      when: ctx.when || 'not given',
       other_stops_cost_high_per_person: othersHigh,
       stop_to_replace: target,
       previous_stop: idx > 0 ? ctx.stops[idx - 1] : null,
