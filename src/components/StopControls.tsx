@@ -10,6 +10,7 @@ export type Alternative = {
   venue_type: string;
   address: string;
   why_here: string;
+  vs_original?: string;
   price_per_person: string;
   price_low?: number;
   price_high?: number;
@@ -29,11 +30,12 @@ type Props = {
   searching: boolean;
   swapsLeft: number | null;
   error: string;
-  alternative: Alternative | null;
+  /** Up to three server-approved options; empty when nothing is waiting for a decision. */
+  alternatives: Alternative[];
   onMove: (direction: -1 | 1) => void;
   onRemove: () => void;
   onFind: (reason: string) => void;
-  onAccept: () => void;
+  onAccept: (optionIndex: number) => void;
   onDismiss: () => void;
 };
 
@@ -46,26 +48,37 @@ export default function StopControls(p: Props) {
   const btnStyle = { color: 'rgba(240,237,232,0.6)', border: '1px solid rgba(240,237,232,0.12)', fontFamily: 'Outfit, sans-serif' } as const;
   const out = p.swapsLeft === 0;
 
-  if (p.alternative) {
-    const a = p.alternative;
-    const price = typeof a.price_low === 'number' && typeof a.price_high === 'number' ? formatRange(a.price_low, a.price_high) + ' per person' : a.price_per_person;
+  if (p.alternatives.length > 0) {
+    const many = p.alternatives.length > 1;
     return (
       <div className="mx-6 mb-5 mt-1 rounded-xl p-4" style={{ background: 'rgba(201,168,76,0.07)', border: '1px solid rgba(201,168,76,0.25)' }}>
-        <p className="text-xs font-medium tracking-widest uppercase mb-2" style={{ color: 'rgba(201,168,76,0.8)' }}>Suggested instead</p>
-        <h4 className="font-serif text-lg font-medium" style={{ color: '#f0ede8' }}>{a.venue_name}</h4>
-        <p className="text-xs mb-2" style={{ color: 'rgba(240,237,232,0.45)' }}>{[a.venue_type, a.address].filter(Boolean).join(' · ')}</p>
-        <p className="text-sm mb-2" style={{ color: 'rgba(240,237,232,0.65)' }}>{a.why_here}</p>
-        <p className="text-xs mb-3" style={{ color: 'rgba(240,237,232,0.5)', fontFamily: 'Outfit, sans-serif' }}>
-          {price}{price ? ' · ' : ''}about {a.duration_min} min · estimated, confirm with the venue
+        <p className="text-xs font-medium tracking-widest uppercase mb-3" style={{ color: 'rgba(201,168,76,0.8)' }}>
+          {many ? `${p.alternatives.length} ideas instead` : 'Suggested instead'}
         </p>
-        <div className="flex gap-2">
-          <button type="button" onClick={p.onAccept} className="btn-rose flex items-center gap-1.5 text-sm px-4 py-2" style={{ fontFamily: 'Outfit, sans-serif' }}>
-            <Check size={14} /> Use this
-          </button>
-          <button type="button" onClick={p.onDismiss} className={btn} style={btnStyle}>
-            <X size={12} /> Keep the original
-          </button>
+        <div className="flex flex-col gap-3">
+          {p.alternatives.map((a, i) => {
+            const price = typeof a.price_low === 'number' && typeof a.price_high === 'number' ? formatRange(a.price_low, a.price_high) + ' per person' : a.price_per_person;
+            return (
+              <div key={`${a.venue_name}-${i}`} className="rounded-lg p-3" style={many ? { background: 'rgba(240,237,232,0.04)', border: '1px solid rgba(240,237,232,0.08)' } : undefined}>
+                <h4 className="font-serif text-lg font-medium" style={{ color: '#f0ede8' }}>{a.venue_name}</h4>
+                <p className="text-xs mb-2" style={{ color: 'rgba(240,237,232,0.45)' }}>{[a.venue_type, a.address].filter(Boolean).join(' · ')}</p>
+                <p className="text-sm mb-2" style={{ color: 'rgba(240,237,232,0.65)' }}>{a.why_here}</p>
+                {a.vs_original && (
+                  <p className="text-xs mb-2" style={{ color: 'rgba(201,168,76,0.85)', fontFamily: 'Outfit, sans-serif' }}>Instead of the original: {a.vs_original}</p>
+                )}
+                <p className="text-xs mb-3" style={{ color: 'rgba(240,237,232,0.5)', fontFamily: 'Outfit, sans-serif' }}>
+                  {price}{price ? ' · ' : ''}about {a.duration_min} min · estimated, confirm with the venue
+                </p>
+                <button type="button" onClick={() => p.onAccept(i)} className="btn-rose flex items-center gap-1.5 text-sm px-4 py-2" style={{ fontFamily: 'Outfit, sans-serif' }}>
+                  <Check size={14} /> Use this
+                </button>
+              </div>
+            );
+          })}
         </div>
+        <button type="button" onClick={p.onDismiss} className={`${btn} mt-3`} style={btnStyle}>
+          <X size={12} /> Keep the original
+        </button>
       </div>
     );
   }

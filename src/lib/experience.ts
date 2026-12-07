@@ -88,6 +88,7 @@ export type Replacement = {
     venue_type: string
     address: string
     why_here: string
+    vs_original?: string
     must_order: string
     price_per_person: string
     price_low?: number

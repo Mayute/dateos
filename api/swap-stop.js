@@ -1,5 +1,5 @@
 import { admin, getAuthedUser } from './_lib/auth.js';
-import { SWAP_PROMPT, SWAP_CAP, cleanReplacementStop } from './_lib/experience.js';
+import { SWAP_PROMPT, SWAP_CAP, cleanReplacementOptions, reasonInstruction, stopRole } from './_lib/experience.js';
 
 // POST /api/swap-stop
 // Replaces ONE stop of a Full Experience plan. Free for the user, capped at SWAP_CAP per plan.
@@ -24,7 +24,7 @@ function cleanContext(c) {
     priceHigh: num(s?.priceHigh),
   }));
   if (stops.some(s => !s.id || !s.venueName)) return null;
-  const rejected = Array.isArray(c.rejected) ? c.rejected.slice(0, 12).map(n => str(n, 120)).filter(Boolean) : [];
+  const rejected = Array.isArray(c.rejected) ? c.rejected.slice(0, 18).map(n => str(n, 120)).filter(Boolean) : [];
   return {
     city: str(c.city, 100),
     occasion: str(c.occasion, 60),
@@ -92,11 +92,13 @@ export default async function handler(req, res) {
       budget_per_person: ctx.budget,
       when: ctx.when || 'not given',
       other_stops_cost_high_per_person: othersHigh,
+      all_stops: ctx.stops.map((s, i) => ({ position: i + 1, category: s.category, venue_type: s.venueType, venue_name: s.venueName, time: s.time })),
       stop_to_replace: target,
+      stop_role: stopRole(idx, ctx.stops.length),
       previous_stop: idx > 0 ? ctx.stops[idx - 1] : null,
       next_stop: idx < ctx.stops.length - 1 ? ctx.stops[idx + 1] : null,
       must_not_suggest: [...ctx.stops.map(s => s.venueName), ...ctx.rejected],
-      reason_for_change: reason || 'no reason given; offer a clearly different but fitting option',
+      reason_for_change: reasonInstruction(reason),
     });
 
     const response = await fetch('https://api.anthropic.com/v1/messages', {
@@ -104,7 +106,7 @@ export default async function handler(req, res) {
       headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({
         model: 'claude-sonnet-5',
-        max_tokens: 900,
+        max_tokens: 2400,
         system: SWAP_PROMPT,
         messages: [{ role: 'user', content: userContent }],
       }),
@@ -122,14 +124,15 @@ export default async function handler(req, res) {
       parsed = JSON.parse((rawContent ?? '').replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim());
     } catch { /* handled below */ }
 
-    const stop = cleanReplacementStop(parsed, [...ctx.stops.map(s => s.venueName), ...ctx.rejected]);
-    if (!stop) {
+    const options = cleanReplacementOptions(parsed, [...ctx.stops.map(s => s.venueName), ...ctx.rejected]);
+    if (options.length === 0) {
       console.error('Swap response failed checks:', rawContent);
       await giveBack(counted);
       return res.status(502).json({ error: 'Could not find a good alternative. Please try again.' });
     }
 
-    return res.json({ stop, swapsLeft: SWAP_CAP - (usedBefore + 1) });
+    // `stop` (the best option) is kept so an older cached page still works.
+    return res.json({ options, stop: options[0], swapsLeft: SWAP_CAP - (usedBefore + 1) });
   } catch (err) {
     console.error('Swap error:', err);
     await giveBack(counted);

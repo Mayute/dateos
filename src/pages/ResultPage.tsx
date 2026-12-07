@@ -125,7 +125,7 @@ export default function ResultPage() {
   const [swapsLeft, setSwapsLeft] = useState<number | null>(null);
   const [swapBusyIndex, setSwapBusyIndex] = useState<number | null>(null);
   const [swapError, setSwapError] = useState<{ index: number; message: string } | null>(null);
-  const [pending, setPending] = useState<{ index: number; stop: Replacement['stop'] } | null>(null);
+  const [pending, setPending] = useState<{ index: number; options: Replacement['stop'][] } | null>(null);
   const [rejected, setRejected] = useState<string[]>([]);
   const [editNote, setEditNote] = useState('');
 
@@ -229,7 +229,14 @@ export default function ResultPage() {
         return;
       }
       if (typeof body.swapsLeft === 'number') setSwapsLeft(body.swapsLeft);
-      setPending({ index: i, stop: body.stop });
+      const options: Replacement['stop'][] = Array.isArray(body.options) && body.options.length
+        ? body.options
+        : body.stop ? [body.stop] : [];
+      if (options.length === 0) {
+        setSwapError({ index: i, message: 'Could not find a good alternative. Please try again.' });
+        return;
+      }
+      setPending({ index: i, options });
     } catch {
       setSwapError({ index: i, message: 'Could not reach the server. Please try again.' });
     } finally {
@@ -237,10 +244,16 @@ export default function ResultPage() {
     }
   };
 
-  const handleAccept = () => {
+  const handleAccept = (optionIndex: number = 0) => {
     if (!pending) return;
-    const next = applyReplacement(plan, pending.index, pending.stop);
+    const chosen = pending.options[optionIndex];
+    if (!chosen) return;
+    const original = plan.timeline[pending.index]?.venueName;
+    const next = applyReplacement(plan, pending.index, chosen);
     const shift = endMinutes(next.timeline) - endMinutes(plan.timeline);
+    // The original and the options not chosen are not offered again for this plan.
+    const unused = [original, ...pending.options.filter((_, i) => i !== optionIndex).map(o => o.venue_name)].filter((n): n is string => !!n);
+    setRejected(r => [...r, ...unused].slice(-18));
     commitPlan(next, shift === 0
       ? 'Stop replaced.'
       : `Stop replaced. Later stops moved ${shift > 0 ? 'later' : 'earlier'} by ${Math.abs(shift)} min.`);
@@ -248,7 +261,7 @@ export default function ResultPage() {
   };
 
   const handleDismiss = () => {
-    if (pending) setRejected(r => [...r, pending.stop.venue_name].slice(-12));
+    if (pending) setRejected(r => [...r, ...pending.options.map(o => o.venue_name)].slice(-18));
     setPending(null);
   };
 
@@ -388,7 +401,7 @@ export default function ResultPage() {
                     searching={swapBusyIndex === i}
                     swapsLeft={swapsLeft}
                     error={swapError && swapError.index === i ? swapError.message : ''}
-                    alternative={pending && pending.index === i ? pending.stop : null}
+                    alternatives={pending && pending.index === i ? pending.options : []}
                     onMove={dir => handleMove(i, dir)}
                     onRemove={() => handleRemove(i)}
                     onFind={reason => handleFind(i, reason)}
