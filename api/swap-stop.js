@@ -1,5 +1,5 @@
 import { admin, getAuthedUser } from './_lib/auth.js';
-import { SWAP_PROMPT, SWAP_CAP, cleanReplacementOptions, reasonInstruction, stopRole } from './_lib/experience.js';
+import { SWAP_PROMPT, SWAP_CAP, cleanReplacementOptions, reasonInstruction, stopRole, salvageOptions } from './_lib/experience.js';
 
 // POST /api/swap-stop
 // Replaces ONE stop of a Full Experience plan. Free for the user, capped at SWAP_CAP per plan.
@@ -7,6 +7,7 @@ import { SWAP_PROMPT, SWAP_CAP, cleanReplacementOptions, reasonInstruction, stop
 // bypassed from the browser, and a plan id the server never issued is refused.
 
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const MODEL_TIMEOUT_MS = 45000;
 const num = v => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : null);
 
 function cleanContext(c) {
@@ -101,16 +102,28 @@ export default async function handler(req, res) {
       reason_for_change: reasonInstruction(reason),
     });
 
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({
-        model: 'claude-sonnet-5',
-        max_tokens: 2400,
-        system: SWAP_PROMPT,
-        messages: [{ role: 'user', content: userContent }],
-      }),
-    });
+    // Our own timeout is shorter than the function limit, so a slow model call is given back
+    // (the replacement is returned) instead of the platform killing the function mid-way.
+    const startedAt = Date.now();
+    let response;
+    try {
+      response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+        signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
+        body: JSON.stringify({
+          model: 'claude-sonnet-5',
+          max_tokens: 2400,
+          system: SWAP_PROMPT,
+          messages: [{ role: 'user', content: userContent }],
+        }),
+      });
+    } catch (e) {
+      console.error('Swap model call failed:', e?.name, e?.message, 'after', Date.now() - startedAt, 'ms');
+      await giveBack(counted);
+      const slow = e?.name === 'TimeoutError' || e?.name === 'AbortError';
+      return res.status(slow ? 504 : 502).json({ error: slow ? 'That took too long. Nothing was used. Please try again.' : 'Could not find an alternative right now. Please try again.' });
+    }
     if (!response.ok) {
       console.error('Anthropic API error (swap):', response.status, await response.text());
       await giveBack(counted);
@@ -122,11 +135,14 @@ export default async function handler(req, res) {
     let parsed = null;
     try {
       parsed = JSON.parse((rawContent ?? '').replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim());
-    } catch { /* handled below */ }
+    } catch {
+      parsed = salvageOptions(rawContent); // a reply cut off at the token limit still yields its complete options
+    }
 
     const options = cleanReplacementOptions(parsed, [...ctx.stops.map(s => s.venueName), ...ctx.rejected]);
+    console.log('swap result', { ms: Date.now() - startedAt, stop_reason: apiData.stop_reason, out_tokens: apiData.usage?.output_tokens, blocks: apiData.content?.map(b => b.type), options: options.length });
     if (options.length === 0) {
-      console.error('Swap response failed checks:', rawContent);
+      console.error('Swap response failed checks:', apiData.stop_reason, JSON.stringify(apiData.usage), rawContent);
       await giveBack(counted);
       return res.status(502).json({ error: 'Could not find a good alternative. Please try again.' });
     }

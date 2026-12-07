@@ -52,7 +52,7 @@ RULES:
 - Before answering, silently consider five candidates and drop any that are closed at that time, repeat a genre already in the outing, ignore the reason, or do not suit the occasion. Then return the best three, best first. Do not write your reasoning
 - Give the price per person as text in price_per_person AND whole US dollars in price_low and price_high
 - vs_original: one short sentence saying how this option differs from the stop it replaces
-- Keep every text field to one or two short sentences
+- Keep the answer compact: why_here and vs_original under 20 words each, must_order and booking_tip under 12 words each
 - category must be one of: ${CATEGORIES.join(', ')}
 - travel_min_from_previous = whole minutes from the previous stop (0 if there is none); travel_min_to_next = whole minutes to the next stop (0 if there is none)
 - Return ONLY valid JSON. No markdown. No backticks. No extra text
@@ -112,7 +112,7 @@ const normName = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').
  * Checks and tidies a model-written Full Experience plan.
  * Throws Error('too_few_stops') when fewer than MIN_STOPS usable, distinct stops remain.
  */
-export function finalizeExperiencePlan(raw, wanted = DEFAULT_STOPS) {
+export function finalizeExperiencePlan(raw, wanted = DEFAULT_STOPS, notBefore = null) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.timeline)) throw new Error('too_few_stops');
   const seen = new Set();
   const stops = [];
@@ -142,7 +142,9 @@ export function finalizeExperiencePlan(raw, wanted = DEFAULT_STOPS) {
   }
   if (stops.length < MIN_STOPS) throw new Error('too_few_stops');
   stops.forEach((s, i) => { s.travel_min = i === 0 ? 0 : s._travel; delete s._travel; });
-  const start = parseClock(raw.start_time) ?? 18 * 60;
+  const modelStart = parseClock(raw.start_time) ?? 18 * 60;
+  // "Tonight": the first stop can never start in the past, whatever the model wrote.
+  const start = notBefore != null && modelStart < notBefore ? notBefore : modelStart;
   computeTimes(start, stops);
   return {
     mode: 'full_experience',
@@ -223,4 +225,54 @@ export function stopRole(index, count) {
   if (index === 0) return 'opening stop';
   if (index === count - 1) return 'closing stop (the finale of the evening)';
   return 'middle stop';
+}
+
+
+// ---------- "Tonight": never start a plan in the past ----------
+const FIRST_STOP_LEAD_MIN = 45;
+
+/** Minutes after midnight from the prompt line "- Current local time: 9:10 PM ...", or null. */
+export function currentTimeFromPrompt(userPrompt) {
+  const m = /^- Current local time: (\d{1,2}:\d{2}\s?[AP]M)/im.exec(userPrompt || '');
+  return m ? parseClock(m[1]) : null;
+}
+
+/** The earliest sensible first stop: now + 45 minutes, rounded up to the next quarter hour. */
+export function earliestStart(nowMinutes) {
+  return Math.ceil((nowMinutes + FIRST_STOP_LEAD_MIN) / 15) * 15;
+}
+
+/**
+ * Date Night plans carry clock times written by the model. If the first stop is earlier than
+ * `notBefore`, every stop moves later by the same amount. Returns true when it changed anything.
+ * Leaves the plan alone if any time cannot be read.
+ */
+export function shiftTimeline(plan, notBefore) {
+  const tl = plan?.timeline;
+  if (!Array.isArray(tl) || tl.length === 0 || notBefore == null) return false;
+  const times = tl.map(s => parseClock(s?.time));
+  if (times.some(t => t == null)) return false;
+  const delta = notBefore - times[0];
+  if (delta <= 0) return false;
+  tl.forEach((s, i) => { s.time = formatClock(times[i] + delta); });
+  return true;
+}
+
+/** Pulls every complete option object out of a reply that may have been cut off mid-way. */
+export function salvageOptions(text) {
+  const src = String(text || '');
+  const at = src.indexOf('"options"');
+  const open = at === -1 ? -1 : src.indexOf('[', at);
+  if (open === -1) return null;
+  const out = [];
+  let depth = 0, inStr = false, esc = false, startIdx = -1;
+  for (let i = open + 1; i < src.length; i++) {
+    const c = src[i];
+    if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+    if (c === '"') { inStr = true; continue; }
+    if (c === '{') { if (depth === 0) startIdx = i; depth++; }
+    else if (c === '}') { depth--; if (depth === 0 && startIdx !== -1) { try { out.push(JSON.parse(src.slice(startIdx, i + 1))); } catch { /* skip */ } startIdx = -1; } }
+    else if (c === ']' && depth === 0) break;
+  }
+  return out.length ? { options: out } : null;
 }

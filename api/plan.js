@@ -3,7 +3,7 @@ import { evaluateUsage, stripPremiumFields } from './_lib/limits.js';
 import { siblingUsage, withGroupUsage } from './_lib/aliases.js';
 import { logPlanEvent } from './_lib/events.js';
 import { cleanStopPrices } from './_lib/costs.js';
-import { FULL_EXPERIENCE_PROMPT, finalizeExperiencePlan, requestedStops } from './_lib/experience.js';
+import { FULL_EXPERIENCE_PROMPT, finalizeExperiencePlan, requestedStops, currentTimeFromPrompt, earliestStart, shiftTimeline } from './_lib/experience.js';
 
 const MAX_PROMPT_CHARS = 3000;
 
@@ -51,6 +51,11 @@ export default async function handler(req, res) {
     if (userPrompt.length > MAX_PROMPT_CHARS) {
       return res.status(400).json({ error: 'Request too long.' });
     }
+
+    // "Tonight" requests carry the user's current time; the first stop may not start before it.
+    const nowMin = currentTimeFromPrompt(userPrompt);
+    const earliest = nowMin == null ? null : earliestStart(nowMin);
+    console.log('plan request', { mode: req.body?.mode === 'full_experience' ? 'full_experience' : 'date_night', hasDate: /^- Date: /m.test(userPrompt), tonight: nowMin != null });
 
     const apiKey = process.env.ANTHROPIC_API_KEY;
     if (!apiKey) {
@@ -140,7 +145,7 @@ export default async function handler(req, res) {
     // so "replace this stop" can be counted. Date Night plans skip this block entirely.
     if (mode === 'full_experience') {
       try {
-        plan = finalizeExperiencePlan(plan, requestedStops(userPrompt));
+        plan = finalizeExperiencePlan(plan, requestedStops(userPrompt), earliest);
       } catch {
         console.error('Full Experience plan failed checks:', rawContent);
         await refund(reserved);
@@ -154,6 +159,11 @@ export default async function handler(req, res) {
         console.error('plan_swaps insert failed:', swapRowErr.message);
         delete plan.plan_id;
       }
+    }
+
+    // Date Night: if the model started the night in the past, move every stop later together.
+    if (mode !== 'full_experience' && earliest != null && shiftTimeline(plan, earliest)) {
+      console.log('Date Night start moved forward to', plan.timeline[0].time);
     }
 
     // Numeric prices must be sane numbers or are dropped (the text price still shows).

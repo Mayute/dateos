@@ -7,7 +7,7 @@
       "maxDuration": 60
     },
     "api/swap-stop.js": {
-      "maxDuration": 30
+      "maxDuration": 60
     }
   },
   "headers": [
