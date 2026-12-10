@@ -107,6 +107,9 @@ export default async function handler(req, res) {
       body: JSON.stringify({
         model: 'claude-sonnet-5',
         max_tokens: mode === 'full_experience' ? 4500 : 4000,
+        // Sonnet 5 thinks by default and thinking tokens count against max_tokens, so a plan could
+        // run out of budget before any JSON is written. The prompts already spell out every rule.
+        thinking: { type: 'disabled' },
         system: mode === 'full_experience' ? FULL_EXPERIENCE_PROMPT : SYSTEM_PROMPT,
         messages: [{ role: 'user', content: userPrompt }],
       }),
