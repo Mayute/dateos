@@ -114,6 +114,8 @@ export default async function handler(req, res) {
         body: JSON.stringify({
           model: 'claude-sonnet-5',
           max_tokens: 2400,
+          // Sonnet 5 thinks by default and thinking tokens count against max_tokens; replace needs plain JSON, fast.
+          thinking: { type: 'disabled' },
           system: SWAP_PROMPT,
           messages: [{ role: 'user', content: userContent }],
         }),

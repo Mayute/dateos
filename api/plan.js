@@ -96,6 +96,7 @@ export default async function handler(req, res) {
     }
     reserved = { before: user, after: swapped, access: usage.access };
 
+    const t0 = Date.now();
     const response = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
@@ -124,6 +125,7 @@ export default async function handler(req, res) {
 
     const apiData = await response.json();
     const rawContent = apiData.content?.find(block => block.type === 'text')?.text;
+    console.log('plan result', { mode, ms: Date.now() - t0, stop_reason: apiData.stop_reason, out_tokens: apiData.usage?.output_tokens, blocks: apiData.content?.map(b => b.type) });
 
     if (!rawContent) {
       await refund(reserved);

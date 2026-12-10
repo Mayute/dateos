@@ -49,7 +49,7 @@ RULES:
 - Prefer established venues with a distinct character. Avoid chains. Avoid generic coffee shops and bakeries unless the user asked for one
 - Match the season and the city's climate for that date: no rooftop, patio or other outdoor venue unless it is open and comfortable at that time of year. Never mention sunset unless sure it fits
 - Each option must be close to the stop before it and the stop after it, so travel stays short
-- Before answering, silently consider five candidates and drop any that are closed at that time, repeat a genre already in the outing, ignore the reason, or do not suit the occasion. Then return the best three, best first. Do not write your reasoning
+- Check every option against these rules before including it: drop any that is closed at that time, repeats a genre already in the outing, ignores the reason, or does not suit the occasion. Return the best three, best first. Do not write your reasoning
 - Give the price per person as text in price_per_person AND whole US dollars in price_low and price_high
 - vs_original: one short sentence saying how this option differs from the stop it replaces
 - Keep the answer compact: why_here and vs_original under 20 words each, must_order and booking_tip under 12 words each
